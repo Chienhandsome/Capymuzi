@@ -9,17 +9,20 @@ import {
   GatewayIntentBits,
   ModalBuilder,
   MessageFlags,
+  StringSelectMenuBuilder,
+  StringSelectMenuOptionBuilder,
   TextInputBuilder,
   TextInputStyle,
   type ButtonInteraction,
   type GuildMember,
   type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
 } from "discord.js";
 import { config } from "./config.js";
 import { historyStore } from "./history-store.js";
 import { MusicManager } from "./music-player.js";
 import { createPlayerPanel } from "./player-panel.js";
-import { resolveTrack } from "./youtube.js";
+import { resolveTrack, type Track } from "./youtube.js";
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
@@ -50,12 +53,12 @@ client.once(Events.ClientReady, (readyClient) => {
   console.log(`Ready as ${readyClient.user.tag}`);
 });
 
-async function getMember(interaction: ButtonInteraction | ModalSubmitInteraction): Promise<GuildMember> {
+async function getMember(interaction: ButtonInteraction | ModalSubmitInteraction | StringSelectMenuInteraction): Promise<GuildMember> {
   if (!interaction.guild) throw new Error("Tính năng này chỉ dùng được trong server.");
   return interaction.guild.members.fetch(interaction.user.id);
 }
 
-async function assertCanControl(interaction: ButtonInteraction | ModalSubmitInteraction) {
+async function assertCanControl(interaction: ButtonInteraction | ModalSubmitInteraction | StringSelectMenuInteraction) {
   const member = await getMember(interaction);
   if (!member.voice.channel) throw new Error("Bạn cần vào một voice channel trước.");
   const player = music.find(interaction.guildId!);
@@ -81,15 +84,76 @@ function addMusicModal(): ModalBuilder {
 
 const historyPageSize = 5;
 
-async function historyMessage(guildId: string, requestedPage = 0) {
+type HistoryMode = "recent" | "top";
+
+function escapeMarkdown(value: string): string {
+  return value.replace(/[\\[\]()*_`~>|]/g, "\\$&");
+}
+
+function historyModeRow(mode: HistoryMode) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId("music:history:mode:recent")
+      .setLabel("Gần đây")
+      .setEmoji("🕘")
+      .setStyle(mode === "recent" ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setDisabled(mode === "recent"),
+    new ButtonBuilder()
+      .setCustomId("music:history:mode:top")
+      .setLabel("Top")
+      .setEmoji("🏆")
+      .setStyle(mode === "top" ? ButtonStyle.Primary : ButtonStyle.Secondary)
+      .setDisabled(mode === "top"),
+  );
+}
+
+function historyClearRow(total: number) {
+  return new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId("music:history:clear")
+      .setLabel("Xóa lịch sử")
+      .setEmoji("🗑️")
+      .setStyle(ButtonStyle.Danger)
+      .setDisabled(total === 0),
+  );
+}
+
+async function historyMessage(guildId: string, mode: HistoryMode = "recent", requestedPage = 0) {
   const total = await historyStore.count(guildId);
+  const modeRow = historyModeRow(mode);
+
+  if (mode === "top") {
+    const [tracks, requesters] = await Promise.all([
+      historyStore.topTracks(guildId, 5),
+      historyStore.topRequesters(guildId, 5),
+    ]);
+    const trackLines = tracks.length
+      ? tracks.map((track, index) =>
+          `${index + 1}. **[${escapeMarkdown(track.title)}](${track.url})**\n${track.channel ?? "YouTube"} · ${track.playCount} lượt phát`,
+        ).join("\n\n")
+      : "Chưa có dữ liệu.";
+    const requesterLines = requesters.length
+      ? requesters.map((requester, index) =>
+          `${index + 1}. ${requester.requestedBy} · ${requester.playCount} lượt`,
+        ).join("\n")
+      : "Chưa có dữ liệu.";
+
+    const embed = new EmbedBuilder()
+      .setColor(0x5865f2)
+      .setTitle("🏆 Top phát nhạc")
+      .setDescription(`**Bài được phát nhiều nhất**\n${trackLines}\n\n**Top người thêm nhạc**\n${requesterLines}`)
+      .setFooter({ text: `${total} lượt phát · SQLite` });
+
+    return { content: null, embeds: [embed], components: [modeRow, historyClearRow(total)] };
+  }
+
   const pageCount = Math.max(1, Math.ceil(total / historyPageSize));
   const page = Math.max(0, Math.min(pageCount - 1, Math.trunc(requestedPage)));
   const entries = await historyStore.list(guildId, historyPageSize, page * historyPageSize);
   const description = entries.length
     ? entries.map((entry, index) => {
         const timestamp = Math.floor(new Date(entry.playedAt).getTime() / 1000);
-        return `${page * historyPageSize + index + 1}. **[${entry.title.replace(/[\\[\]()*_`~>|]/g, "\\$&")}](${entry.url})**\n${entry.requestedBy} · <t:${timestamp}:R>`;
+        return `${page * historyPageSize + index + 1}. **[${escapeMarkdown(entry.title)}](${entry.url})**\n${entry.requestedBy} · <t:${timestamp}:R>`;
       }).join("\n\n")
     : "Chưa có bài nào trong lịch sử.";
 
@@ -125,7 +189,23 @@ async function historyMessage(guildId: string, requestedPage = 0) {
       .setDisabled(total === 0),
   );
 
-  return { content: null, embeds: [embed], components: [controls] };
+  const components: Array<ActionRowBuilder<ButtonBuilder> | ActionRowBuilder<StringSelectMenuBuilder>> = [modeRow, controls];
+  if (entries.length > 0) {
+    const replayRow = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+      new StringSelectMenuBuilder()
+        .setCustomId("music:history:replay")
+        .setPlaceholder("Phát lại một bài trong danh sách…")
+        .addOptions(entries.map((entry) =>
+          new StringSelectMenuOptionBuilder()
+            .setLabel(entry.title.slice(0, 100))
+            .setDescription(`${entry.channel ?? "YouTube"}`.slice(0, 100))
+            .setValue(entry.id.toString()),
+        )),
+    );
+    components.push(replayRow);
+  }
+
+  return { content: null, embeds: [embed], components };
 }
 
 function clearHistoryConfirmation() {
@@ -186,7 +266,17 @@ async function handleButton(interaction: ButtonInteraction): Promise<void> {
   if (interaction.customId.startsWith("music:history:page:")) {
     const page = Number(interaction.customId.split(":").at(-1));
     await interaction.deferUpdate();
-    await interaction.editReply(await historyMessage(interaction.guild.id, Number.isFinite(page) ? page : 0));
+    await interaction.editReply(await historyMessage(interaction.guild.id, "recent", Number.isFinite(page) ? page : 0));
+    return;
+  }
+  if (interaction.customId === "music:history:mode:recent") {
+    await interaction.deferUpdate();
+    await interaction.editReply(await historyMessage(interaction.guild.id, "recent", 0));
+    return;
+  }
+  if (interaction.customId === "music:history:mode:top") {
+    await interaction.deferUpdate();
+    await interaction.editReply(await historyMessage(interaction.guild.id, "top"));
     return;
   }
   if (interaction.customId === "music:history:clear") {
@@ -232,6 +322,41 @@ async function handleButton(interaction: ButtonInteraction): Promise<void> {
       message = "Nút này chưa được hỗ trợ.";
   }
   await interaction.reply({ content: message, flags: MessageFlags.Ephemeral });
+}
+
+async function handleSelect(interaction: StringSelectMenuInteraction): Promise<void> {
+  if (!interaction.guild) throw new Error("Tính năng này chỉ dùng được trong server.");
+
+  if (interaction.customId === "music:history:replay") {
+    await interaction.deferUpdate();
+    const entryId = Number(interaction.values[0]);
+    const entry = Number.isFinite(entryId)
+      ? await historyStore.getById(interaction.guild.id, entryId)
+      : undefined;
+    if (!entry) {
+      await interaction.followUp({ content: "Không tìm thấy bài này trong lịch sử.", flags: MessageFlags.Ephemeral });
+      return;
+    }
+    const voiceChannel = await assertCanControl(interaction);
+    const player = music.get(interaction.guild);
+    const track: Track = {
+      id: entry.videoId,
+      title: entry.title,
+      url: entry.url,
+      durationSeconds: entry.durationSeconds,
+      thumbnail: `https://i.ytimg.com/vi/${entry.videoId}/hqdefault.jpg`,
+      channel: entry.channel,
+      requestedBy: interaction.user.toString(),
+    };
+    const position = await player.enqueue(track, voiceChannel);
+    await interaction.followUp({
+      content: position === 0
+        ? `▶️ Đang phát lại: **${entry.title}**`
+        : `✅ Đã thêm **${entry.title}** vào hàng chờ (vị trí ${position}).`,
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
 }
 
 async function handleModal(interaction: ModalSubmitInteraction): Promise<void> {
@@ -298,6 +423,10 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
     if (interaction.isButton() && interaction.customId.startsWith("music:")) {
       await handleButton(interaction);
+      return;
+    }
+    if (interaction.isStringSelectMenu() && interaction.customId.startsWith("music:")) {
+      await handleSelect(interaction);
       return;
     }
     if (interaction.isModalSubmit() && interaction.customId.startsWith("music:")) {

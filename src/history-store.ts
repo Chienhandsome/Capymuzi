@@ -15,6 +15,20 @@ export interface HistoryEntry {
   playedAt: string;
 }
 
+export interface TopTrack {
+  videoId: string;
+  title: string;
+  url: string;
+  channel: string | null;
+  durationSeconds: number | null;
+  playCount: number;
+}
+
+export interface TopRequester {
+  requestedBy: string;
+  playCount: number;
+}
+
 const databasePath = process.env.DATABASE_PATH?.trim() || resolve(process.cwd(), "data", "music-bot.sqlite");
 if (databasePath !== ":memory:") mkdirSync(dirname(databasePath), { recursive: true });
 
@@ -107,6 +121,58 @@ export const historyStore = {
       ORDER BY played_at DESC, id DESC
       LIMIT ? OFFSET ?
     `, [guildId, safeLimit, safeOffset]);
+  },
+
+  async getById(guildId: string, id: number): Promise<HistoryEntry | undefined> {
+    await ready;
+    return get<HistoryEntry>(`
+      SELECT
+        id,
+        guild_id AS guildId,
+        video_id AS videoId,
+        title,
+        url,
+        channel,
+        duration_seconds AS durationSeconds,
+        requested_by AS requestedBy,
+        played_at AS playedAt
+      FROM play_history
+      WHERE guild_id = ? AND id = ?
+    `, [guildId, id]);
+  },
+
+  async topTracks(guildId: string, limit = 5): Promise<TopTrack[]> {
+    await ready;
+    const safeLimit = Math.max(1, Math.min(25, Math.trunc(limit)));
+    return all<TopTrack>(`
+      SELECT
+        video_id AS videoId,
+        title,
+        url,
+        channel,
+        duration_seconds AS durationSeconds,
+        COUNT(*) AS playCount
+      FROM play_history
+      WHERE guild_id = ?
+      GROUP BY video_id
+      ORDER BY playCount DESC, MAX(played_at) DESC
+      LIMIT ?
+    `, [guildId, safeLimit]);
+  },
+
+  async topRequesters(guildId: string, limit = 5): Promise<TopRequester[]> {
+    await ready;
+    const safeLimit = Math.max(1, Math.min(25, Math.trunc(limit)));
+    return all<TopRequester>(`
+      SELECT
+        requested_by AS requestedBy,
+        COUNT(*) AS playCount
+      FROM play_history
+      WHERE guild_id = ?
+      GROUP BY requested_by
+      ORDER BY playCount DESC
+      LIMIT ?
+    `, [guildId, safeLimit]);
   },
 
   async count(guildId: string): Promise<number> {
