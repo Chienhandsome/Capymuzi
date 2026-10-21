@@ -147,13 +147,15 @@ async function historyMessage(guildId: string, mode: HistoryMode = "recent", req
     return { content: null, embeds: [embed], components: [modeRow, historyClearRow(total)] };
   }
 
-  const pageCount = Math.max(1, Math.ceil(total / historyPageSize));
+  const uniqueTotal = await historyStore.countUnique(guildId);
+  const pageCount = Math.max(1, Math.ceil(uniqueTotal / historyPageSize));
   const page = Math.max(0, Math.min(pageCount - 1, Math.trunc(requestedPage)));
   const entries = await historyStore.list(guildId, historyPageSize, page * historyPageSize);
   const description = entries.length
     ? entries.map((entry, index) => {
         const timestamp = Math.floor(new Date(entry.playedAt).getTime() / 1000);
-        return `${page * historyPageSize + index + 1}. **[${escapeMarkdown(entry.title)}](${entry.url})**\n${entry.requestedBy} · <t:${timestamp}:R>`;
+        const playCountText = entry.playCount > 1 ? ` · đã phát ${entry.playCount} lần` : "";
+        return `${page * historyPageSize + index + 1}. **[${escapeMarkdown(entry.title)}](${entry.url})**\n${entry.requestedBy} · <t:${timestamp}:R>${playCountText}`;
       }).join("\n\n")
     : "Chưa có bài nào trong lịch sử.";
 
@@ -161,7 +163,7 @@ async function historyMessage(guildId: string, mode: HistoryMode = "recent", req
     .setColor(0x5865f2)
     .setTitle("Lịch sử phát nhạc")
     .setDescription(description)
-    .setFooter({ text: `${total} lượt phát · Trang ${page + 1}/${pageCount} · SQLite` });
+    .setFooter({ text: `${uniqueTotal} bài · ${total} lượt phát · Trang ${page + 1}/${pageCount} · SQLite` });
 
   const controls = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()

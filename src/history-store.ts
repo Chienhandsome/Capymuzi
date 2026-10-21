@@ -13,6 +13,7 @@ export interface HistoryEntry {
   durationSeconds: number | null;
   requestedBy: string;
   playedAt: string;
+  playCount: number;
 }
 
 export interface TopTrack {
@@ -107,18 +108,24 @@ export const historyStore = {
     const safeOffset = Math.max(0, Math.trunc(offset));
     return all<HistoryEntry>(`
       SELECT
-        id,
-        guild_id AS guildId,
-        video_id AS videoId,
-        title,
-        url,
-        channel,
-        duration_seconds AS durationSeconds,
-        requested_by AS requestedBy,
-        played_at AS playedAt
-      FROM play_history
-      WHERE guild_id = ?
-      ORDER BY played_at DESC, id DESC
+        h.id,
+        h.guild_id AS guildId,
+        h.video_id AS videoId,
+        h.title,
+        h.url,
+        h.channel,
+        h.duration_seconds AS durationSeconds,
+        h.requested_by AS requestedBy,
+        h.played_at AS playedAt,
+        agg.playCount AS playCount
+      FROM play_history h
+      JOIN (
+        SELECT video_id, MAX(id) AS latestId, COUNT(*) AS playCount
+        FROM play_history
+        WHERE guild_id = ?
+        GROUP BY video_id
+      ) agg ON agg.latestId = h.id
+      ORDER BY h.id DESC
       LIMIT ? OFFSET ?
     `, [guildId, safeLimit, safeOffset]);
   },
@@ -135,7 +142,12 @@ export const historyStore = {
         channel,
         duration_seconds AS durationSeconds,
         requested_by AS requestedBy,
-        played_at AS playedAt
+        played_at AS playedAt,
+        (
+          SELECT COUNT(*)
+          FROM play_history p
+          WHERE p.guild_id = play_history.guild_id AND p.video_id = play_history.video_id
+        ) AS playCount
       FROM play_history
       WHERE guild_id = ? AND id = ?
     `, [guildId, id]);
@@ -179,6 +191,15 @@ export const historyStore = {
     await ready;
     const row = await get<{ count: number }>(
       "SELECT COUNT(*) AS count FROM play_history WHERE guild_id = ?",
+      [guildId],
+    );
+    return row?.count ?? 0;
+  },
+
+  async countUnique(guildId: string): Promise<number> {
+    await ready;
+    const row = await get<{ count: number }>(
+      "SELECT COUNT(DISTINCT video_id) AS count FROM play_history WHERE guild_id = ?",
       [guildId],
     );
     return row?.count ?? 0;

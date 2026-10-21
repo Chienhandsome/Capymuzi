@@ -35,7 +35,7 @@ Người điều khiển phải ở cùng voice channel với bot. Queue hiện 
 
 Bot tự rời voice sau 5 phút khi queue trống. Nếu voice channel không còn người nghe, bot đợi 60 giây rồi dừng nhạc và rời kênh. Có thể thay đổi hai khoảng thời gian này bằng `IDLE_DISCONNECT_MS` và `EMPTY_CHANNEL_DISCONNECT_MS` trong `.env`.
 
-Nút **Lịch sử** có hai tab: **Gần đây** (phân trang, chọn phát lại bất kỳ bài nào từ dropdown) và **Top** (bài được phát nhiều nhất, top người thêm nhạc); hỗ trợ xóa toàn bộ với xác nhận.
+Nút **Lịch sử** có hai tab: **Gần đây** (mỗi bài chỉ hiện một lần theo lần phát gần nhất, kèm số lần đã phát; phân trang, chọn phát lại bất kỳ bài nào từ dropdown) và **Top** (bài được phát nhiều nhất, top người thêm nhạc); hỗ trợ xóa toàn bộ với xác nhận.
 
 Chỉ phát nội dung mà bạn có quyền truy cập và sử dụng; việc lấy audio có thể bị ảnh hưởng khi YouTube thay đổi cơ chế phân phối nội dung.
 Nếu log cloud báo `Sign in to confirm you’re not a bot`, xem phần YouTube trong [DEPLOY.md](./DEPLOY.md) để cấu hình cookie xác thực cho `yt-dlp`.
