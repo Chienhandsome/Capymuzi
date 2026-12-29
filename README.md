@@ -43,3 +43,5 @@ Nếu log cloud báo `Sign in to confirm you’re not a bot`, xem phần YouTube
 ## Docker và deploy
 
 Project có sẵn `Dockerfile`, `compose.yaml`, health check và graceful shutdown. Xem [DEPLOY.md](./DEPLOY.md) để chạy bằng Docker, triển khai lên VPS hoặc Render Background Worker.
+
+Push lên `main` là VPS tự build và chạy bản mới, xem mục **Tự deploy khi push** trong [DEPLOY.md](./DEPLOY.md).
