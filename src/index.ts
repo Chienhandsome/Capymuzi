@@ -23,6 +23,7 @@ import { historyStore } from "./history-store.js";
 import { MusicManager } from "./music-player.js";
 import { createPlayerPanel } from "./player-panel.js";
 import { resolveTrack, type Track } from "./youtube.js";
+import { startYtdlpAutoUpdate } from "./ytdlp-updater.js";
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates],
@@ -454,12 +455,15 @@ client.on(Events.VoiceStateUpdate, (oldState, newState) => {
   }
 });
 
+const ytdlpAutoUpdate = config.ytdlpAutoUpdate ? startYtdlpAutoUpdate() : null;
+
 let shuttingDown = false;
 async function shutdown(signal: string): Promise<void> {
   if (shuttingDown) return;
   shuttingDown = true;
   console.log(`Received ${signal}. Shutting down gracefully...`);
 
+  ytdlpAutoUpdate?.stop();
   music.shutdown();
   client.destroy();
   await Promise.allSettled([

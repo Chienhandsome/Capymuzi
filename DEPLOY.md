@@ -68,6 +68,21 @@ thể hết hạn, khi đó hãy xuất lại và thay secret.
 
 Background Worker và persistent disk của Render cần gói trả phí. Không dùng Free Web Service cho bot voice: service có thể sleep và free service không gắn được persistent disk.
 
+## Tự cập nhật yt-dlp
+
+YouTube thường xuyên đổi player khiến bản `yt-dlp` cũ không lấy được nhạc. Bot tự kiểm
+tra bản mới lúc khởi động và mỗi 24 giờ; nếu đang phát nhạc, bot đợi đến khi rảnh mới
+thay file. Nếu cập nhật lỗi, bot giữ bản đang dùng và thử lại sau 1 giờ. Đặt
+`YTDLP_AUTO_UPDATE=false` để tắt.
+
+Log sẽ hiện `Updated yt-dlp ... -> ...` hoặc `yt-dlp ... is up to date`. Bản cập nhật nằm
+trong container, nên khi container được tạo lại bot sẽ tự tải lại lúc khởi động. Kiểm
+tra phiên bản đang dùng:
+
+```bash
+docker exec capymuzi node_modules/youtube-dl-exec/bin/yt-dlp --version
+```
+
 ## Kiểm tra sức khỏe
 
 Container cung cấp endpoint nội bộ `GET /health` trên cổng `3000`. Docker tự gọi endpoint này mỗi 30 giây. Endpoint không trả token hoặc dữ liệu nhạy cảm.

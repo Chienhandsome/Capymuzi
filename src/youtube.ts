@@ -12,6 +12,15 @@ const youtubeDlPackage = require("youtube-dl-exec") as {
   constants: { YOUTUBE_DL_PATH: string };
 };
 
+export const ytdlpPath = youtubeDlPackage.constants.YOUTUBE_DL_PATH;
+
+let activeProcesses = 0;
+
+/** Number of yt-dlp processes currently running, so the updater knows when it can swap the binary. */
+export function activeYtdlpProcesses(): number {
+  return activeProcesses;
+}
+
 function createCookiesFile(): string | null {
   if (!config.youtubeCookiesBase64) return null;
 
@@ -113,6 +122,9 @@ function friendlyYoutubeError(error: unknown): string {
   if (/no video results|no matches|entries.*null/i.test(raw)) {
     return "Không tìm thấy video phù hợp trên YouTube.";
   }
+  if (/requested format is not available|no video formats found|page needs to be reloaded/i.test(raw)) {
+    return "YouTube vừa thay đổi và yt-dlp của bot chưa tương thích. Chủ bot hãy khởi động lại bot để cập nhật yt-dlp.";
+  }
   return "Không thể lấy thông tin video từ YouTube. Hãy thử lại sau.";
 }
 
@@ -125,6 +137,7 @@ export async function resolveTrack(input: string, requestedBy: string): Promise<
 
   const target = isYoutubeUrl(query) ? query : `ytsearch1:${query}`;
   let raw: unknown;
+  activeProcesses += 1;
   try {
     raw = await youtubeDl(target, {
       dumpSingleJson: true,
@@ -138,6 +151,8 @@ export async function resolveTrack(input: string, requestedBy: string): Promise<
   } catch (error) {
     console.error(`Cannot resolve YouTube query "${query}":`, error);
     throw new Error(friendlyYoutubeError(error), { cause: error });
+  } finally {
+    activeProcesses -= 1;
   }
 
   const root = parseInfo(raw);
@@ -156,7 +171,7 @@ export async function resolveTrack(input: string, requestedBy: string): Promise<
 }
 
 export function createYoutubeAudioProcess(url: string): YoutubeAudioProcess {
-  const subprocess = spawn(youtubeDlPackage.constants.YOUTUBE_DL_PATH, [
+  const subprocess = spawn(ytdlpPath, [
     ...cookiesArgs,
     "--output", "-",
     "--format", "bestaudio[protocol=m3u8_native]/bestaudio[protocol=m3u8]/bestaudio[ext=webm][acodec=opus]/bestaudio/best",
@@ -173,6 +188,7 @@ export function createYoutubeAudioProcess(url: string): YoutubeAudioProcess {
     "--",
     url,
   ], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  activeProcesses += 1;
 
   let stderr = "";
   let failure: string | null = null;
@@ -182,7 +198,9 @@ export function createYoutubeAudioProcess(url: string): YoutubeAudioProcess {
     if (stderr.length > 4_000) stderr = stderr.slice(-4_000);
     if (/ERROR:|HTTP Error 403/i.test(stderr)) failure = stderr.trim();
   });
+  // "close" also fires after "error" when the process cannot be started.
   subprocess.once("close", (code) => {
+    activeProcesses -= 1;
     if (!intentionallyStopped && code && code !== 0) {
       failure = stderr.trim() || `yt-dlp exited with code ${code}`;
       console.error(`yt-dlp exited with code ${code}: ${failure}`);

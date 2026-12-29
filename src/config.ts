@@ -17,6 +17,8 @@ export const config = {
   // A base64-encoded Netscape cookies.txt file. This lets a cloud-hosted
   // yt-dlp instance authenticate without putting a cookie file in the image.
   youtubeCookiesBase64: process.env.YTDLP_COOKIES_B64?.trim() || null,
+  // Set to "false" to keep the yt-dlp version that was installed with the bot.
+  ytdlpAutoUpdate: process.env.YTDLP_AUTO_UPDATE?.trim().toLowerCase() !== "false",
   host: process.env.HOST?.trim() || "0.0.0.0",
   port: Number(process.env.PORT) || 3_000,
 };
