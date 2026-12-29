@@ -42,6 +42,8 @@ const healthServer = createServer((request, response) => {
   response.end(JSON.stringify({
     status: ready ? "ok" : "starting",
     discord: ready ? client.user?.tag : null,
+    // Lets deploy/deploy.sh avoid restarting the bot while someone is listening.
+    activePlayers: music.activeCount,
     uptimeSeconds: Math.floor(process.uptime()),
   }));
 });

@@ -40,6 +40,40 @@ docker compose up --build -d
 
 SQLite nằm trong Docker volume `capymuzi-data` và được giữ lại qua các lần recreate container.
 
+### Tự deploy khi push
+
+Mỗi phút, VPS kiểm tra nhánh `main` trên GitHub; có commit mới thì tự build và chạy bản mới.
+VPS chủ động kéo code nên không cần đưa khóa SSH hay secret nào lên GitHub.
+
+- Đang có người nghe nhạc: đợi hết nhạc rồi mới deploy, vì khởi động lại sẽ mất hàng chờ.
+- Build lỗi: bot cũ vẫn chạy, thử lại sau 1 giờ hoặc khi có commit mới.
+- Bản mới không khởi động được: tự quay về bản trước, đợi commit mới.
+
+Cài một lần trên VPS (service giả định user `ubuntu` và thư mục `/home/ubuntu/Capymuzi`,
+sửa lại nếu khác):
+
+```bash
+sudo cp deploy/capymuzi-deploy.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now capymuzi-deploy.timer
+```
+
+Xem lịch sử deploy:
+
+```bash
+journalctl -u capymuzi-deploy.service --since today | grep -v systemd
+```
+
+Tạm tắt tự deploy (đổi `disable` thành `enable` để bật lại):
+
+```bash
+sudo systemctl disable --now capymuzi-deploy.timer
+```
+
+Đừng sửa code trực tiếp trên VPS vì deploy sẽ dừng khi trùng file. Thay đổi trong `.env`
+không tự áp dụng, cần chạy `docker compose up -d`. GitHub Actions chỉ kiểm tra code có
+build được không, không quyết định việc deploy.
+
 ## Triển khai trên Render
 
 File `render.yaml` tạo một Docker Background Worker và disk 1 GB. Trong Render Dashboard:

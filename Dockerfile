@@ -28,10 +28,11 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-
-RUN mkdir -p /app/data && chown -R node:node /app
+# node owns node_modules because the bot updates yt-dlp in place. Setting the
+# owner here avoids a chown layer that would copy node_modules on every deploy.
+RUN mkdir -p /app/data && chown node:node /app /app/data
+COPY --from=build --chown=node:node /app/node_modules ./node_modules
+COPY --from=build --chown=node:node /app/dist ./dist
 USER node
 
 VOLUME ["/app/data"]

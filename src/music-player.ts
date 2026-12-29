@@ -72,6 +72,10 @@ export class GuildMusicPlayer {
     return this.connection?.joinConfig.channelId ?? null;
   }
 
+  get isActive(): boolean {
+    return this.current !== null || this.queue.length > 0;
+  }
+
   get snapshot(): PlayerSnapshot {
     return {
       current: this.current,
@@ -377,6 +381,11 @@ export class MusicManager {
 
   find(guildId: string): GuildMusicPlayer | undefined {
     return this.players.get(guildId);
+  }
+
+  /** Number of servers with a song playing, paused or waiting in the queue. */
+  get activeCount(): number {
+    return [...this.players.values()].filter((player) => player.isActive).length;
   }
 
   shutdown(): void {
