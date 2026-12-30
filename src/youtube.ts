@@ -108,7 +108,9 @@ function friendlyYoutubeError(error: unknown): string {
     return "Video này bị giới hạn độ tuổi và bot không thể truy cập.";
   }
   if (/sign in to confirm you.?re not a bot/i.test(raw)) {
-    return "YouTube đã chặn IP cloud của bot. Chủ bot cần cấu hình YTDLP_COOKIES_B64.";
+    return cookiesPath
+      ? "Cookie YouTube của bot đã hết hạn hoặc bị YouTube hủy. Chủ bot cần xuất cookie mới và cập nhật YTDLP_COOKIES_B64."
+      : "YouTube đã chặn IP cloud của bot. Chủ bot cần cấu hình YTDLP_COOKIES_B64.";
   }
   if (/not available in your country|geo.?restrict|blocked in your country/i.test(raw)) {
     return "Video này bị chặn theo khu vực của máy đang chạy bot.";
